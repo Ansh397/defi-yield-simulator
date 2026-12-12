@@ -2,7 +2,7 @@
 
 **VESIM FIN Project 2** — An interactive DeFi yield, impermanent loss, historical volatility, and protocol risk simulator built with Python, Web3.py, pandas, NumPy, Plotly, and Streamlit.
 
-Live Demo: **[Insert your Streamlit Community Cloud URL after Stage 14]**
+Live Demo: **[https://vesim-defi-yield-simulator.streamlit.app](https://vesim-defi-yield-simulator.streamlit.app)**
 
 ---
 

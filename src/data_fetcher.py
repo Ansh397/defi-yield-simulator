@@ -144,9 +144,14 @@ def fetch_all_protocol_data(force_refresh: bool = False) -> dict[str, Any]:
     cached_snapshot = _load_snapshot()
     if not force_refresh and cached_snapshot and _is_snapshot_fresh(cached_snapshot, SNAPSHOT_TTL_SECONDS):
         result = dict(cached_snapshot)
-        result["data_source"] = "Cached"
+        fresh_source = result.get("data_source", "Live")
+        result["data_source"] = fresh_source
         result["strategies"] = [
-            _normalize_strategy_record(s, result.get("protocol_tvls", {}), "Cached")
+            _normalize_strategy_record(
+                s,
+                result.get("protocol_tvls", {}),
+                s.get("data_source", fresh_source),
+            )
             for s in result.get("strategies", [])
         ]
         return result

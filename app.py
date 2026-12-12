@@ -577,10 +577,13 @@ def _build_il_curve_chart(
         text="Benchmark: +100% price = -5.72% IL",
         showarrow=True,
         arrowhead=2,
+        arrowcolor="#F59E0B",
         ax=25,
         ay=-35,
-        bgcolor="#FFFBEB",
+        bgcolor="#1E293B",
         bordercolor="#F59E0B",
+        borderpad=4,
+        font={"color": "#F8FAFC", "size": 12},
     )
 
     user_ratio = max(0.2, 1.0 + selected_pct_change / 100.0)
@@ -873,9 +876,15 @@ def _build_comparison_dataframe(
         base_rate_pct = float(rec.get("base_apy", rec.get("apy", 0.0))) * 100.0
         reward_apr_pct = float(rec.get("comp_reward_apr", rec.get("reward_apr", 0.0))) * 100.0
 
+        chain_short = "ETH" if opt.chain == "Ethereum" else "POL"
+        proto_short = "Uni" if opt.protocol == "Uniswap V3" else opt.protocol.replace(" V3", "")
+        asset_short = "LP" if opt.kind == "lp" else opt.asset.split()[0]
+        chart_label = f"{proto_short} {chain_short} ({asset_short})"
+
         rows.append(
             {
                 "Label": f"{opt.protocol} ({opt.chain} - {opt.asset})",
+                "Chart Label": chart_label,
                 "Protocol": opt.protocol,
                 "Chain": opt.chain,
                 "Strategy": opt.category,
@@ -897,18 +906,46 @@ def _build_comparison_dataframe(
     return pd.DataFrame(rows)
 
 
+def _assign_staggered_text_positions(comp_df: pd.DataFrame) -> pd.Series:
+    """Assign non-overlapping Plotly text positions across points with similar volatility."""
+    positions = pd.Series("top center", index=comp_df.index, dtype="object")
+    grouped = comp_df.assign(_vol_bucket=comp_df["Effective Volatility (%)"].round(1)).groupby(
+        "_vol_bucket"
+    )
+    for vol_bucket, group in grouped:
+        ordered = group.sort_values("Projected Annualized Return (%)", ascending=False).index.tolist()
+        horiz = "left" if float(vol_bucket) > 40.0 else "right"
+        if len(ordered) == 1:
+            positions.loc[ordered[0]] = "top center"
+        elif len(ordered) == 2:
+            positions.loc[ordered[0]] = f"top {horiz}"
+            positions.loc[ordered[1]] = f"bottom {horiz}"
+        else:
+            positions.loc[ordered[0]] = f"top {horiz}"
+            for mid_idx in ordered[1:-1]:
+                positions.loc[mid_idx] = f"middle {horiz}"
+            positions.loc[ordered[-1]] = f"bottom {horiz}"
+    return positions
+
+
 def _build_risk_return_scatter(comp_df: pd.DataFrame) -> go.Figure:
     """Build Risk vs. Return bubble scatter plot colored by strategy category."""
+    plot_df = comp_df.copy()
+    plot_df["Text Position"] = _assign_staggered_text_positions(plot_df)
+
     fig = px.scatter(
-        comp_df,
+        plot_df,
         x="Effective Volatility (%)",
         y="Projected Annualized Return (%)",
         size="Protocol TVL (USD)",
         color="Strategy",
-        text="Protocol",
+        text="Chart Label",
+        custom_data=["Text Position"],
         size_max=48,
         hover_name="Label",
         hover_data={
+            "Chart Label": False,
+            "Text Position": False,
             "Protocol": True,
             "Chain": True,
             "Asset": True,
@@ -924,13 +961,23 @@ def _build_risk_return_scatter(comp_df: pd.DataFrame) -> go.Figure:
         title="Risk vs. Return Across All 8 DeFi Strategies (Bubble Size = Protocol TVL)",
         template="plotly_white",
     )
-    fig.update_traces(textposition="top center")
+    for trace in fig.data:
+        if getattr(trace, "customdata", None) is not None:
+            trace.textposition = [row[0] for row in trace.customdata]
+
+    max_x = float(plot_df["Effective Volatility (%)"].max())
+    min_y = float(plot_df["Projected Annualized Return (%)"].min())
+    max_y = float(plot_df["Projected Annualized Return (%)"].max())
+    y_span = max(max_y - min_y, 2.0)
+
     fig.update_layout(
         xaxis_title="Effective Annualized Volatility (%)",
         yaxis_title="Projected Annualized Return / APY (%)",
+        xaxis_range=[-6.0, max_x + 12.0],
+        yaxis_range=[min_y - 0.18 * y_span, max_y + 0.18 * y_span],
         xaxis_ticksuffix="%",
         yaxis_ticksuffix="%",
-        height=500,
+        height=520,
         legend_title="Strategy Category",
         margin={"l": 20, "r": 20, "t": 60, "b": 20},
     )
